@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Projectile Motion</title>
+</head>
+<body>
+    <canvas id="projectile-canvas" width="800" height="600"
+            data-x0="{{ x0 }}" data-y0="{{ y0 }}" data-ground="{{ ground_level }}"></canvas>
+    <script>
+        const canvas = document.getElementById('projectile-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const X0 = Number(canvas.getAttribute('data-x0')) || 50;
+        const Y0 = Number(canvas.getAttribute('data-y0')) || 450;
+        const GROUND_LEVEL = Number(canvas.getAttribute('data-ground')) || 550;
+
+        function drawScene(state, trail) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw ground
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_LEVEL);
+            ctx.lineTo(canvas.width, GROUND_LEVEL);
+            ctx.strokeStyle = 'orange';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Draw diagonal lines below ground
+            ctx.strokeStyle = 'orange';
+            ctx.lineWidth = 2;
+            const spacing = 30;
+            for (let x = 0; x < canvas.width + 50; x += spacing) {
+                ctx.beginPath();
+                ctx.moveTo(x, GROUND_LEVEL);
+                ctx.lineTo(x - 50, canvas.height);
+                ctx.stroke();
+            }
+
+            // Draw launch point
+            ctx.beginPath();
+            ctx.arc(X0, Y0, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#444';
+            ctx.fill();
+
+            // Draw trail
+            if (trail.length > 1) {
+                ctx.beginPath();
+                ctx.moveTo(trail[0].x, trail[0].y);
+                for (let i = 1; i < trail.length; i++) {
+                    ctx.lineTo(trail[i].x, trail[i].y);
+                }
+                ctx.strokeStyle = 'rgba(25,118,210,0.7)';
+                ctx.lineWidth = 1.25;
+                ctx.stroke();
+            }
+
+            // Draw projectile
+            if (state) {
+                ctx.beginPath();
+                ctx.arc(state.x, state.y, state.radius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#1976d2';
+                ctx.fill();
+                ctx.strokeStyle = '#222';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+
+        let latestState = null;
+        const trail = [];
+        const MAX_TRAIL = 300;
+
+        async function pollState() {
+            try {
+                const response = await fetch('/state', { cache: 'no-store' });
+                if (response.ok) {
+                    const newState = await response.json();
+
+                    // If projectile was reset, clear trail
+                    if (latestState && !latestState.is_flying && newState.is_flying) {
+                        trail.length = 0;
+                    }
+
+                    latestState = newState;
+                }
+            } catch (e) {
+                // ignore fetch errors
+            }
+        }
+
+        function animate() {
+            if (latestState && latestState.is_flying) {
+                // Update trail
+                trail.push({ x: latestState.x, y: latestState.y });
+                if (trail.length > MAX_TRAIL) trail.shift();
+            }
+
+            drawScene(latestState, trail);
+            requestAnimationFrame(animate);
+        }
+
+        // Start polling at ~60Hz and animate at display refresh rate
+        setInterval(pollState, 16);
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
